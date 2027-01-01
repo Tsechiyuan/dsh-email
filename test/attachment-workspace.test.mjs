@@ -2,7 +2,7 @@ import test from 'node:test'
 import { createEmailRuntime } from '../lib/runtime.js'
 import { authenticatedDraftClient } from './draft-auth-fixture.mjs'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, writeFile, rm, symlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { EmailPool, resolveEmailSettings } from '../lib/index.js'
 import { simpleParser } from 'mailparser'
@@ -71,4 +71,24 @@ test('email_send rejects attachments above the combined cap before SMTP delivery
   await writeFile(join(x.workspace, 'large.txt'), Buffer.alloc(1024))
   await assert.rejects(x.send.execute({ ...x.input, attachments: ['report.txt', 'large.txt'] }, x.exec), { code: 'FILE_TOO_LARGE' })
   assert.deepEqual(await x.delivered(), [])
+})
+
+test('email_draft rejects attachments outside the workspace and allowed directories, including symlink targets', async t => {
+  const x = await setup(t)
+  const outside = await mkdtemp(join(import.meta.dirname, '.draft-outside-'))
+  t.after(async () => { assert.equal(dirname(outside), import.meta.dirname); await rm(outside, { recursive: true, force: true }) })
+  const secret = join(outside, 'secret.txt')
+  await writeFile(secret, 'SYNTHETIC_OUTSIDE')
+  await assert.rejects(x.draft.execute({ ...x.input, attachments: [secret] }, x.exec), { code: 'FILE_ACCESS_DENIED' })
+  const link = join(x.workspace, 'link.txt')
+  await symlink(secret, link)
+  await assert.rejects(x.draft.execute({ ...x.input, attachments: ['link.txt'] }, x.exec), { code: 'FILE_ACCESS_DENIED' })
+  assert.equal((await x.backend.store.list()).length, 0)
+})
+
+test('email_draft accepts attachments inside a configured allowed directory', async t => {
+  const x = await setup(t), approved = join(x.home, 'approved.txt')
+  await writeFile(approved, 'SYNTHETIC_ALLOWED')
+  const draft = await x.draft.execute({ ...x.input, attachments: [approved] }, x.exec)
+  assert.equal((await x.backend.store.get(draft.id)).attachments[0].path, approved)
 })

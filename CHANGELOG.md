@@ -1,5 +1,13 @@
 # 更新记录
 
+## 1.5.1（安全修复）
+
+- 最低宿主版本仍为 DSH 0.2.2-rc.1，继续兼容 0.2.2-rc.3 及后续版本。
+- `email_draft` 的本地附件现在与发送一致，只能来自会话工作区或已允许的目录；符号链接按真实目标检查。
+- `email_schedule` 的确认提示现在列出附件数量、文件名和路径，不再只显示正文。
+- Restrict `email_draft` attachments to the session workspace and allowed directories.
+- Name every scheduled attachment in the approval prompt.
+
 ## 1.5.0 (2026-12-29)
 
 - 支持设置草稿箱上限（maxDrafts），可选 1–300 份，默认 50。调低上限不会删除或隐藏已有草稿，草稿文件仍受 16 MiB 保护。最低宿主版本仍为 DSH 0.2.2-rc.1，继续兼容 0.2.2-rc.3 及后续版本。见 [#84](https://github.com/STARDUSTLC666/dsh-email/issues/84)。

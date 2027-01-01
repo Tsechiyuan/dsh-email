@@ -46,6 +46,15 @@ test('schedule tool requires a one-use approval tied to the exact draft preview'
  decision='allowed-once';assert.equal((await gate(exec,async()=>({kind:'allow'}))).kind,'allow');assert.equal((await tool.execute(args,exec)).draft.state,'scheduled')
  await assert.rejects(tool.execute(args,exec),{code:'AUTHORIZATION_REQUIRED'});assert.equal(f.sends.length,0)
 })
+test('schedule approval names the attached files before asking for confirmation',async t=>{
+ const f=await fixture(t),file=join(f.home,'invoice.pdf');await writeFile(file,'synthetic attachment')
+ const draft=await f.backend.create({to:'target@example.test',subject:'Attachment fixture',text:'Body',attachments:[file]})
+ let gate,reason='';installScheduleApproval({on(_name,fn){gate=fn},get(){return{request:async(input)=>{reason=input.reason;return 'allowed-once'}}}},f.backend)
+ const tool=scheduleTool(f.backend),args=Object.freeze({action:'schedule',id:draft.id,sendAt:new Date(Date.now()+120000).toISOString()}),exec={name:'email_schedule',arguments:args}
+ assert.equal((await gate(exec,async()=>({kind:'allow'}))).kind,'allow')
+ assert.match(reason,/附件 1 个/);assert.equal(reason.includes('invoice.pdf'),true);assert.equal(reason.includes(file),true)
+ assert.equal((await tool.execute(args,exec)).draft.state,'scheduled');assert.equal(f.sends.length,0)
+})
 test('ambiguous, invalid and immediate schedule times are rejected',()=>{
  for(const value of ['2026-11-06T09:00','2026-02-31T09:00:00Z','tomorrow','2026-11-06T09:00:00+99:99'])assert.throws(()=>scheduledTime(value))
  assert.throws(()=>scheduledTime(new Date(Date.now()+1000).toISOString(),Date.now()),/30/)

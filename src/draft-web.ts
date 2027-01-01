@@ -320,7 +320,10 @@ export class EmailDraftBackend {
     const draft=await this.store.get(args.id),sendAt=scheduledTime(args.sendAt,this.now()),key=this.connection(draft.account).key
     if(args.revision!==undefined&&args.revision!==draft.revision)throw new DraftError('草稿已改变，请重新确认','draft-conflict')
     if(!approval)return{kind:'deny',reason:'定时发送需要单独确认，请打开邮件草稿页'}
-    const decision=await approval.request({agent:exec.agent,toolName:exec.name,callId:exec.callId,signal:exec.signal,reason:'定时发送 '+sendAt+'；账号 '+draft.account+'；收件人 '+draft.to+'；Cc '+draft.cc+'；Bcc '+(draft.bcc||'')+'；主题 '+draft.subject+'；正文 '+draft.text.slice(0,2000)})
+    const attachmentNote = draft.attachments.length
+      ? '；附件 '+draft.attachments.length+' 个：'+draft.attachments.map(file=>file.filename+'（'+file.path+'）').join('、')
+      : '；无附件'
+    const decision=await approval.request({agent:exec.agent,toolName:exec.name,callId:exec.callId,signal:exec.signal,reason:'定时发送 '+sendAt+'；账号 '+draft.account+'；收件人 '+draft.to+'；Cc '+draft.cc+'；Bcc '+(draft.bcc||'')+'；主题 '+draft.subject+attachmentNote+'；正文 '+draft.text.slice(0,2000)})
     if(decision!=='allowed-once')return{kind:'deny',reason:'定时发送尚未确认，未安排发送'}
     const downstream=await next()
     if(downstream?.kind!=='allow')return downstream

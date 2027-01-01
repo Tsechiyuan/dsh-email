@@ -26,6 +26,15 @@ interface ReaderOptions {
 }
 /** Internal bridge: returns independent frozen snapshots only for reader-minted objects bound to this invocation. */
 export declare function copyAuthenticSnapshots(files: unknown, context: unknown): readonly FileSnapshot[];
+/**
+ * A new email draft may name local attachments before any send approval exists.
+ * Keep that convenience behind the same workspace/allowed-directory boundary as
+ * an approved send, including symlink and path-alias resolution.
+ */
+export declare function assertDraftAttachmentPathsAllowed(paths: readonly string[], policy: {
+    workspace?: string;
+    allowedDirectories: readonly string[];
+}): Promise<void>;
 /** Node path checks detect observed swaps; they do not provide kernel-atomic path confinement. */
 export declare function createScopedFileReader(options?: ReaderOptions): {
     snapshot(paths: readonly string[], policy: FileReadPolicy, context: unknown, signal?: AbortSignal): Promise<readonly FileSnapshot[]>;

@@ -6,6 +6,7 @@ import type { EmailRuntime } from './runtime.js'
 import type { EmailDraftBackend } from './draft-web.js'
 import { takeFolderAuthorization } from './approval.js'
 import { readPreparedMail } from './approval.js'
+import { assertDraftAttachmentPathsAllowed } from './file-access.js'
 import { scheduleTool } from './schedule-tool.js'
 import {
   descriptions, parameters, MAX_LIMIT, MARK_ACTIONS, REPLY_MODES,
@@ -50,11 +51,17 @@ const DRAFT_PARAMETERS = { type: 'object', properties: {
 },additionalProperties:false}
 function validUid(uid: unknown): boolean { return typeof uid === 'number' ? Number.isSafeInteger(uid) && uid > 0 : typeof uid === 'string' && uid.length > 0 && uid.length <= 998 && !/[\r\n\0]/.test(uid) }
 
-function attachmentPaths(value: unknown, exec?: unknown): string[] | undefined {
+async function attachmentPaths(value: unknown, exec: unknown, getEffectiveSettings: () => { allowedDirectories?: readonly string[] }): Promise<string[] | undefined> {
   const context = exec as { agent?: { session?: { header?: { cwd?: string } } } } | undefined
   const cwd = context?.agent?.session?.header?.cwd
   const base = typeof cwd === 'string' && cwd.trim() ? cwd : process.cwd()
-  return normalizeAttachmentPaths(value)?.map(path => resolve(base, path))
+  const paths = normalizeAttachmentPaths(value)?.map(path => resolve(base, path))
+  if (paths && paths.length <= 10) {
+    let allowedDirectories: readonly string[] = []
+    try { allowedDirectories = getEffectiveSettings().allowedDirectories ?? [] } catch { /* an unconfigured mailbox can still draft inside its workspace */ }
+    await assertDraftAttachmentPathsAllowed(paths, { workspace: base, allowedDirectories })
+  }
+  return paths
 }
 
 export interface EmailToolDefinition {
@@ -80,7 +87,7 @@ export function buildEmailTools(runtime: Pick<EmailRuntime, 'getPool' | 'getEffe
       parameters: DRAFT_PARAMETERS,
       output: { schema: { type: 'object', properties: { id: { type: 'string' }, state: { type: 'string' }, subject: { type: 'string' } }, required: ['id', 'state', 'subject'] }, render: (_args: unknown, value: unknown): TextBlock[] => [{ type: 'text', text: '本地草稿已保存，邮件未发送。请在设置 → 邮件 → 草稿中打开并检查。\n草稿编号：' + (value as { id: string }).id + '\n主题：' + (value as { subject: string }).subject }] },
       timeoutMs: QUERY_TIMEOUT_MS,
-      async execute(args: unknown, exec?: unknown) { const input = args as Record<string, unknown>; const draft = await drafts.create({ ...input, attachments: attachmentPaths(input.attachments, exec) }, executionSignal(exec)); return { id: draft.id, state: draft.state, subject: draft.subject } },
+      async execute(args: unknown, exec?: unknown) { const input = args as Record<string, unknown>; const draft = await drafts.create({ ...input, attachments: await attachmentPaths(input.attachments, exec, getEffectiveSettings) }, executionSignal(exec)); return { id: draft.id, state: draft.state, subject: draft.subject } },
     } satisfies EmailToolDefinition] : []),
     {
       name: 'email_list',

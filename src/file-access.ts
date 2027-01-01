@@ -154,7 +154,7 @@ function bodyFilePaths(binding: MailInvocationBinding): { active: string[]; over
 }
 
 /** Check every resolved component; a link must stay within the approved root union. */
-async function resolveScopedTarget(candidate: string, binding: MailInvocationBinding, roots: readonly string[]): Promise<string> {
+async function resolveScopedTarget(candidate: string, binding: Pick<MailInvocationBinding, 'roots'>, roots: readonly string[]): Promise<string> {
   const lexicalRoots = binding.roots.flatMap(root => [resolve(root.path), root.resolved])
     .filter(root => isWithin(root, candidate)).sort((a, b) => b.length - a.length)
   const root = lexicalRoots[0]
@@ -168,6 +168,34 @@ async function resolveScopedTarget(candidate: string, binding: MailInvocationBin
     if (!roots.some(allowed => isWithin(allowed, resolved))) throw fileError('FILE_ACCESS_DENIED', 'A path component leaves approved roots')
   }
   return resolved
+}
+
+/**
+ * A new email draft may name local attachments before any send approval exists.
+ * Keep that convenience behind the same workspace/allowed-directory boundary as
+ * an approved send, including symlink and path-alias resolution.
+ */
+export async function assertDraftAttachmentPathsAllowed(paths: readonly string[], policy: { workspace?: string; allowedDirectories: readonly string[] }): Promise<void> {
+  if (!paths.length) return
+  const roots: MailInvocationBinding['roots'][number][] = []
+  for (const candidate of [policy.workspace, ...policy.allowedDirectories]) {
+    if (typeof candidate !== 'string' || !candidate.trim()) continue
+    try {
+      const path = resolve(candidate), resolved = await realpath(path), identity = await stat(resolved)
+      if (identity.isDirectory()) roots.push({ path, resolved, identity })
+    } catch {
+      // A missing optional root grants no permission.
+    }
+  }
+  const canonical = roots.map(root => root.resolved)
+  for (const path of paths) {
+    try {
+      assertSafeName(path)
+      await resolveScopedTarget(path, { roots }, canonical)
+    } catch {
+      throw fileError('FILE_ACCESS_DENIED', 'Attachments must stay inside the conversation workspace or allowed directories')
+    }
+  }
 }
 
 /** Node path checks detect observed swaps; they do not provide kernel-atomic path confinement. */
