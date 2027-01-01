@@ -1,5 +1,11 @@
 # 更新记录
 
+## 1.5.2（依赖安全修复）
+
+- 升级 `nodemailer` 至 10.6.11、`semver` 至 7.8.6，并在 pnpm 工作区覆盖中固定 `domutils` 4.1.2、`ip-address` 10.7.8；生产依赖安全审计清零，共修复 11 条公告。
+- 最低宿主版本仍为 DSH 0.2.2-rc.1，继续兼容 0.2.2-rc.3 及后续版本。
+- Update `nodemailer` to 10.6.11 and `semver` to 7.8.6, and pin the transitive `domutils` 4.1.2 and `ip-address` 10.7.8 to clear all 11 production advisories.
+
 ## 1.5.1（安全修复）
 
 - 最低宿主版本仍为 DSH 0.2.2-rc.1，继续兼容 0.2.2-rc.3 及后续版本。
